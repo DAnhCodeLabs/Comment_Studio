@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "YouTube Human Comment Assistant",
-  "version": "0.14.0",
+  "version": "0.15.0",
   "description": "Tạo bình luận tự nhiên, song ngữ từ transcript hoặc mô tả video.",
   "permissions": ["storage", "clipboardWrite"],
   "host_permissions": ["https://generativelanguage.googleapis.com/*"],

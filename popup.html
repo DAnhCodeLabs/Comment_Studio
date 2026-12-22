@@ -15,6 +15,17 @@
       </button>
     </header>
 
+    <section class="keys">
+      <label for="api-keys">Gemini API key <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">Lấy key miễn phí</a></label>
+      <ul id="key-list"></ul>
+      <form id="key-form">
+        <textarea id="api-keys" rows="2" spellcheck="false" autocomplete="off" placeholder="Dán key, mỗi dòng một key"></textarea>
+        <div class="key-actions"><button id="add-keys" type="submit">Thêm key</button><button id="test-connection" type="button">Kiểm tra</button></div>
+      </form>
+      <p class="help" id="key-help"></p>
+      <p id="key-status" class="status" role="status"></p>
+    </section>
+
     <form id="settings-form">
       <label for="language">Ngôn ngữ bình luận</label>
       <select id="language">
@@ -22,22 +33,17 @@
         <option value="vi">Tiếng Việt</option>
         <option value="en">Tiếng Anh</option>
       </select>
-      <p class="help">Luôn kèm bản dịch Việt hoặc Anh.</p>
 
       <label for="tone">Gợi ý giọng văn <small>Không bắt buộc</small></label>
-      <textarea id="tone" rows="3" maxlength="300" placeholder="Ví dụ: nhẹ nhàng, hơi hài hước"></textarea>
+      <textarea id="tone" rows="2" maxlength="300" placeholder="Ví dụ: nhẹ nhàng, hơi hài hước"></textarea>
       <p class="help">Để trống thì giọng văn tự thay đổi theo từng video.</p>
 
       <button class="primary" type="submit">Lưu cài đặt</button>
     </form>
 
-    <section class="connection">
-      <div><strong>Kết nối Gemini</strong><span id="engine"></span></div>
-      <button id="test-connection" type="button">Kiểm tra</button>
-    </section>
-    <p id="status" role="status"></p>
+    <p id="status" class="status" role="status"></p>
 
-    <footer>Mở một video YouTube rồi bấm nút tròn màu xanh ở góc màn hình để bắt đầu.</footer>
+    <footer>Bấm nút tròn màu xanh trên trang YouTube để bắt đầu.</footer>
     <script src="popup.js"></script>
   </body>
 </html>

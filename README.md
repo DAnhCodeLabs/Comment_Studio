@@ -4,12 +4,14 @@ Extension Chrome Manifest V3 tạo 5 bình luận tự nhiên cho một video Yo
 
 ## Cài đặt
 
-1. Tạo file `config.js`: chép `config.example.js` thành `config.js` rồi điền API key, hoặc lấy file có sẵn của team. Thiếu file này extension sẽ không chạy.
+1. Tải code về (**Code → Download ZIP**) và giải nén.
 2. Mở `chrome://extensions`, bật **Developer mode**.
-3. Chọn **Load unpacked** và trỏ tới thư mục dự án. Nếu đã cài bản cũ, bấm **Reload** rồi tải lại trang YouTube.
-4. Bấm icon extension, chọn **Kiểm tra** để chắc chắn đã kết nối Gemini.
+3. Chọn **Load unpacked** và trỏ tới thư mục vừa giải nén. Nếu đã cài bản cũ, bấm **Reload** rồi tải lại trang YouTube.
+4. Bấm icon extension, dán **Gemini API key** rồi bấm **Thêm key**. Chưa có key thì bấm **Lấy key miễn phí**.
 
-`config.js` nhận tối đa 10 key và không được đưa lên git.
+Nhập được tối đa 10 key, mỗi dòng một key. Key lưu trong bộ nhớ của extension trên máy đó và chỉ gửi tới Google.
+
+Cách khác cho team: chép `config.example.js` thành `config.js` rồi điền key. File này là tùy chọn và không được đưa lên git.
 
 ## Sử dụng
 

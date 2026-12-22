@@ -12,11 +12,11 @@ const EXPORTS = [
   "saveSettings", "hasTypingGlitch", "isMachineLike", "hasUnsupportedEscalation", "mergeStream"
 ];
 
-function load({ fetch, storage = {}, keys = [] } = {}) {
+function load({ fetch, storage = {}, keys = [], importScripts = () => {} } = {}) {
   let listener;
   const context = {
     console, AbortController, setTimeout, clearTimeout, fetch,
-    importScripts() {},
+    importScripts,
     chrome: {
       runtime: { onMessage: { addListener(fn) { listener = fn; } } },
       storage: {
@@ -26,7 +26,7 @@ function load({ fetch, storage = {}, keys = [] } = {}) {
         }
       }
     },
-    YHCA_CONFIG: { apiKeys: keys }
+    ...(keys ? { YHCA_CONFIG: { apiKeys: keys } } : {})
   };
   context.globalThis = context;
   vm.createContext(context);
@@ -34,7 +34,8 @@ function load({ fetch, storage = {}, keys = [] } = {}) {
   return {
     ...context.api,
     storage,
-    send: (type, payload) => new Promise((resolve) => listener({ type, payload }, {}, resolve))
+    send: (type, payload) => new Promise((resolve) => listener({ type, payload }, {}, resolve)),
+    popup: (message, sender = {}) => new Promise((resolve) => { if (!listener(message, sender, resolve)) resolve(undefined); })
   };
 }
 
@@ -225,7 +226,50 @@ test("hai bước: transcript chỉ gửi một lần", async () => {
 
 test("API pool bỏ key trống, trùng và giới hạn 10", () => {
   const api = load({ keys: ["k1", "k1", "", ...Array.from({ length: 12 }, (_, i) => `k${i + 2}`)] });
-  assert.equal(new Set(api.getApiKeyPool("legacy")).size, 10);
+  assert.equal(new Set(api.getApiKeyPool(["user-key"])).size, 10);
+});
+
+const KEY_A = "AIzaTestKeyNumberOne_aaaa";
+const KEY_B = "AIzaTestKeyNumberTwo_bbbb";
+
+test("thiếu config.js vẫn chạy bằng key nhập trong popup, key không lộ ra ngoài", async () => {
+  const used = [];
+  const api = load({
+    keys: null,
+    importScripts() { throw new Error("NetworkError"); },
+    fetch: async (url, options) => {
+      used.push(options.headers["x-goog-api-key"]);
+      return url.includes("models?") ? { ok: true, status: 200, text: async () => "{}" } : okResponse(LINES.map((line) => item(line)));
+    }
+  });
+  const payload = { title: "Tiêu đề", evidence: evidence() };
+  const before = await api.send("GENERATE_COMMENTS", payload);
+  assert.equal(before.retryable, false);
+  assert.match(before.error, /Chưa có Gemini API key/);
+
+  assert.deepEqual(plain(await api.popup({ type: "ADD_API_KEYS", text: `${KEY_A}\n${KEY_B}` })), { ok: true, added: 2, rejected: 0 });
+  const settings = await api.popup({ type: "GET_SETTINGS" });
+  assert.equal(settings.configuredKeyCount, 2);
+  assert.ok(!JSON.stringify(settings).includes(KEY_A));
+  assert.equal((await api.send("GENERATE_COMMENTS", payload)).ok, true);
+  assert.ok(used.every((key) => [KEY_A, KEY_B].includes(key)));
+
+  await api.popup({ type: "REMOVE_API_KEY", id: settings.userKeys[0] });
+  assert.deepEqual(plain(api.storage.apiKeys), [KEY_B]);
+});
+
+test("key sai bị từ chối, mất mạng thì vẫn lưu, trang web không sửa được key", async () => {
+  const api = load({
+    fetch: async (_url, options) => {
+      if (options.headers["x-goog-api-key"] === KEY_B) throw new TypeError("Failed to fetch");
+      return errorResponse(400, { message: "API key not valid.", details: [{ reason: "API_KEY_INVALID" }] });
+    }
+  });
+  assert.match((await api.popup({ type: "ADD_API_KEYS", text: KEY_A })).error, /key không đúng/);
+  assert.match((await api.popup({ type: "ADD_API_KEYS", text: "abc" })).error, /không giống/);
+  assert.equal((await api.popup({ type: "ADD_API_KEYS", text: KEY_B })).added, 1);
+  assert.equal(await api.popup({ type: "ADD_API_KEYS", text: KEY_A }, { tab: { id: 1 } }), undefined);
+  assert.deepEqual(plain(api.storage.apiKeys), [KEY_B]);
 });
 
 test("ma trận key × model đủ mọi cặp, vòng sau bắt đầu bằng model khác", () => {

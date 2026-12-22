@@ -1,4 +1,9 @@
-importScripts("config.js");
+// config.js là tùy chọn: người dùng có thể nhập key trong popup.
+try {
+  importScripts("config.js");
+} catch {
+  // Không có file này thì chỉ dùng key đã nhập.
+}
 
 /* ------------------------------------------------------------------ *
  * Cấu hình
@@ -43,6 +48,7 @@ const DESCRIPTION_MIN_LENGTH = 20;
 
 // Xin dư rồi chọn: một câu hỏng không còn làm hỏng cả lượt.
 const COMMENT_COUNT = 5;
+const MAX_API_KEYS = 10;
 const COMMENT_CANDIDATES = 10;
 const COMMENT_LENGTH_LIMIT = 400;
 const TRANSLATION_LENGTH_LIMIT = 600;
@@ -70,7 +76,7 @@ const GENERATION_HANDLERS = {
   GENERATE_COMMENTS: generateComments
 };
 
-chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   const handler = Object.hasOwn(GENERATION_HANDLERS, message?.type || "") ? GENERATION_HANDLERS[message.type] : null;
   if (handler) {
     handler(message.payload)
@@ -102,6 +108,15 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     return true;
   }
 
+  if (message?.type === "ADD_API_KEYS" || message?.type === "REMOVE_API_KEY") {
+    // Chỉ popup được sửa key, không nhận lệnh từ trang web.
+    if (sender?.tab) return;
+    (message.type === "ADD_API_KEYS" ? addApiKeys(message.text) : removeApiKey(message.id))
+      .then((result) => sendResponse({ ok: true, ...result }))
+      .catch((error) => sendResponse({ ok: false, error: toUserMessage(error) }));
+    return true;
+  }
+
   if (message?.type === "TEST_CONNECTION") {
     testConnection()
       .then((result) => sendResponse({ ok: true, ...result }))
@@ -119,23 +134,22 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
  * ------------------------------------------------------------------ */
 
 async function getSettings() {
-  const stored = await chrome.storage.local.get({ ...DEFAULT_SETTINGS, apiKey: "" });
+  const stored = await chrome.storage.local.get(DEFAULT_SETTINGS);
   return {
     outputLanguage: normalizeLanguage(stored.outputLanguage),
     tone: normalizeTone(stored.tone),
-    theme: normalizeTheme(stored.theme),
-    legacyApiKey: String(stored.apiKey || "").trim()
+    theme: normalizeTheme(stored.theme)
   };
 }
 
 async function getPublicSettings() {
-  const settings = await getSettings();
+  const userKeys = await getUserApiKeys();
   return {
-    outputLanguage: settings.outputLanguage,
-    tone: settings.tone,
-    theme: settings.theme,
+    ...await getSettings(),
     models: [...COMMENT_MODELS],
-    configuredKeyCount: getApiKeyPool(settings.legacyApiKey).length
+    // Chỉ trả về dạng che, không bao giờ gửi key đầy đủ ra ngoài.
+    userKeys: userKeys.map(maskApiKey),
+    configuredKeyCount: getApiKeyPool(userKeys).length
   };
 }
 
@@ -145,6 +159,67 @@ async function saveSettings(settings) {
   if (settings?.tone !== undefined) next.tone = normalizeTone(settings.tone);
   if (settings?.theme !== undefined) next.theme = normalizeTheme(settings.theme);
   await chrome.storage.local.set(next);
+}
+
+async function getUserApiKeys() {
+  // apiKey: một key lẻ do bản rất cũ lưu lại.
+  const { apiKeys, apiKey } = await chrome.storage.local.get({ apiKeys: [], apiKey: "" });
+  return [...new Set([...(Array.isArray(apiKeys) ? apiKeys : []), apiKey].filter(Boolean))];
+}
+
+async function saveUserApiKeys(apiKeys) {
+  await chrome.storage.local.set({ apiKeys, apiKey: "" });
+}
+
+function maskApiKey(apiKey) {
+  return `${apiKey.slice(0, 4)}…${apiKey.slice(-4)}`;
+}
+
+// Nhận một hoặc nhiều key, cách nhau bằng xuống dòng, dấu cách hoặc dấu phẩy.
+async function addApiKeys(text) {
+  const entered = [...new Set(String(text || "").split(/[\s,;"']+/).filter(Boolean))];
+  if (!entered.length) throw new Error("Hãy dán API key vào ô.");
+  if (entered.some((apiKey) => !/^[\w.-]{20,200}$/.test(apiKey))) {
+    throw new Error("Nội dung vừa dán không giống Gemini API key.");
+  }
+  const saved = await getUserApiKeys();
+  const added = entered.filter((apiKey) => !saved.includes(apiKey));
+  if (!added.length) throw new Error("Key này đã được thêm rồi.");
+  if (saved.length + added.length > MAX_API_KEYS) throw new Error(`Chỉ lưu tối đa ${MAX_API_KEYS} key.`);
+
+  await ensureGeminiHostPermission();
+  const checks = await Promise.all(added.map(checkApiKey));
+  const failure = checks.find((error) => error && isPermanentKeyFailure(error));
+  const usable = added.filter((_apiKey, index) => !(checks[index] && isPermanentKeyFailure(checks[index])));
+  if (!usable.length) {
+    if (failure.reason === "API_KEY_INVALID") throw new Error("Google báo key không đúng. Hãy kiểm tra lại key.");
+    throw failure;
+  }
+  usable.forEach((apiKey) => rejectedApiKeys.delete(apiKey));
+  await saveUserApiKeys([...saved, ...usable]);
+  return { added: usable.length, rejected: added.length - usable.length };
+}
+
+async function removeApiKey(id) {
+  const saved = await getUserApiKeys();
+  const index = saved.findIndex((apiKey) => maskApiKey(apiKey) === id);
+  if (index < 0) throw new Error("Không tìm thấy key này.");
+  await saveUserApiKeys(saved.filter((_apiKey, position) => position !== index));
+  return {};
+}
+
+// Hỏi danh sách model: xác nhận key mà không tốn quota tạo nội dung.
+async function checkApiKey(apiKey) {
+  try {
+    const response = await fetchTextWithTimeout("https://generativelanguage.googleapis.com/v1beta/models?pageSize=1", {
+      headers: { "x-goog-api-key": apiKey },
+      credentials: "omit",
+      cache: "no-store"
+    }, { totalMs: 15000, firstResponseMs: 15000, controller: new AbortController() });
+    return response.ok ? null : createApiError(response);
+  } catch (error) {
+    return error;
+  }
 }
 
 function normalizeLanguage(value) {
@@ -233,8 +308,8 @@ async function testConnection() {
 async function prepareRequest() {
   await ensureGeminiHostPermission();
   const settings = await getSettings();
-  const apiKeys = getApiKeyPool(settings.legacyApiKey);
-  if (!apiKeys.length) throw new Error("Chưa cấu hình Gemini API key trong file config.js.");
+  const apiKeys = getApiKeyPool(await getUserApiKeys());
+  if (!apiKeys.length) throw new Error("Chưa có Gemini API key. Bấm icon Comment Studio trên thanh công cụ Chrome để thêm key.");
   return { settings, apiKeys };
 }
 
@@ -806,12 +881,16 @@ async function requestGemini(apiKey, model, body, timeouts) {
   }
   if (response.ok) return mergeStream(response.text);
 
+  throw createApiError(response);
+}
+
+function createApiError(response) {
   const payload = parseErrorPayload(response.text);
   const apiError = new Error(payload?.message || `Gemini API trả về HTTP ${response.status}`);
   apiError.status = response.status;
   apiError.apiStatus = payload?.status || "";
   apiError.reason = extractApiErrorReason(payload);
-  throw apiError;
+  return apiError;
 }
 
 async function fetchTextWithTimeout(url, options, { totalMs, firstResponseMs, controller }) {
@@ -878,11 +957,12 @@ function extractResponseText(data) {
   return (data?.candidates?.[0]?.content?.parts || []).map((part) => part.text || "").join("").trim();
 }
 
-function getApiKeyPool(legacyApiKey = "") {
+// Key người dùng nhập được ưu tiên, sau đó tới key trong config.js.
+function getApiKeyPool(userKeys = []) {
   const embedded = Array.isArray(globalThis.YHCA_CONFIG?.apiKeys) ? globalThis.YHCA_CONFIG.apiKeys : [];
-  return [...new Set([...embedded, legacyApiKey]
+  return [...new Set([...userKeys, ...embedded]
     .map((key) => String(key || "").trim())
-    .filter((key) => key && !/^(?:YOUR_|PASTE_|<)/i.test(key)))].slice(0, 10);
+    .filter((key) => key && !/^(?:YOUR_|PASTE_|<)/i.test(key)))].slice(0, MAX_API_KEYS);
 }
 
 async function ensureGeminiHostPermission() {
@@ -992,10 +1072,10 @@ function toUserMessage(error) {
   }
   const reasons = new Set([error?.reason, ...(error?.keyFailures || []).map((failure) => failure.reason)].filter(Boolean));
   if (reasons.has("API_KEY_SERVICE_BLOCKED")) {
-    return "Gemini API key bị giới hạn quyền (API_KEY_SERVICE_BLOCKED). Hãy tạo Auth key mới trong Google AI Studio hoặc cho phép key gọi Generative Language API, cập nhật config.js rồi tải lại extension.";
+    return "Gemini API key bị giới hạn quyền (API_KEY_SERVICE_BLOCKED). Hãy tạo Auth key mới trong Google AI Studio hoặc cho phép key gọi Generative Language API, rồi thêm lại key.";
   }
   if (reasons.has("SERVICE_DISABLED")) {
-    return "Project của API key chưa bật Generative Language API (SERVICE_DISABLED). Hãy bật API trong Google Cloud hoặc tạo Auth key mới, rồi tải lại extension.";
+    return "Project của API key chưa bật Generative Language API (SERVICE_DISABLED). Hãy bật API trong Google Cloud hoặc tạo Auth key mới, rồi thêm lại key.";
   }
   if (isNetworkFetchError(error)) {
     return "Không kết nối được tới Gemini. Hãy kiểm tra mạng, VPN hoặc trình chặn quảng cáo rồi thử lại.";
