@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Comment Studio UI Preview</title>
+  <!-- Giả lập trang YouTube và background. Tham số: ?theme=dark&slow=1&fail=1&auto=1 -->
+  <link rel="stylesheet" href="../content.css">
+  <style>
+    body{margin:0;background:#fff;font-family:Roboto,Arial,sans-serif}
+    body.dark{background:#0f0f0f;color:#fff}
+    .page{display:grid;grid-template-columns:1fr 360px;gap:24px;padding:80px 24px 24px;max-width:1500px;margin:auto}
+    .video{aspect-ratio:16/9;border-radius:12px;background:#222}
+    .side i{display:block;height:94px;margin-bottom:12px;border-radius:8px;background:rgb(128 128 128/.18)}
+  </style>
+</head>
+<body>
+  <div class="page"><main><div class="video"></div><h2>Cách nấu phở bò tại nhà nước trong veo</h2></main><div class="side"><i></i><i></i><i></i><i></i><i></i></div></div>
+  <script>
+    const query=new URLSearchParams(location.search);
+    const theme=query.get("theme")==="dark"?"dark":"light";
+    document.body.classList.toggle("dark",theme==="dark");
+    const delay=query.has("slow")?3000:60;
+    const long="Mình thử đúng kiểu ninh sáu tiếng không đậy nắp rồi, công nhận nước trong hơn hẳn nhưng mà nhà chung cư thì mùi quế hồi bám cả tuần, chắc lần sau phải mở hết cửa hoặc nấu ngoài ban công mới dám làm lại nồi nữa.";
+    const comments=[
+      ["question","Ninh tận 6 tiếng, nhà ai xài bếp điện chắc xót lắm nhỉ","Six whole hours of simmering, that must hurt if you're on an electric stove"],
+      ["praise","Mẹo không đậy nắp giờ mới biết luôn","Never knew the trick was leaving the lid off"],
+      ["casual",long,"I tried the six hour simmer with the lid off and yeah, the broth is a lot clearer, but in an apartment the cinnamon and star anise smell hangs around for a week, so next time I'm opening every window or cooking on the balcony."],
+      ["humor","Vớt bọt liên tục thì thôi coi như tập tay","Skimming the foam nonstop, guess that's arm day sorted"],
+      ["balanced","Gừng nướng thơm thật, có điều cho nhiều quá thì hơi gắt","Charred ginger smells amazing, though too much of it gets a bit sharp"]
+    ].map(([intent,comment,translation])=>({intent,comment,translation,translationLanguage:"en",anchor:"mock"}));
+    const saved={};
+    let failures=query.has("fail")?3:0;
+    window.requests=[];
+    window.chrome={
+      storage:{onChanged:{addListener(){}},local:{get:async defaults=>({...defaults,...saved}),set:async values=>void Object.assign(saved,values)}},
+      runtime:{id:"preview",lastError:null,getManifest:()=>({version:"preview"}),sendMessage(message,callback){
+        requests.push(message);
+        const reply=(value,ms=delay)=>setTimeout(()=>callback(value),ms);
+        if(message.type==="GET_SETTINGS")return reply({theme},0);
+        if(message.type==="SAVE_SETTINGS")return reply({ok:true},0);
+        if(failures-->0)return reply({ok:false,retryable:true,retryReason:"overloaded"});
+        if(message.type==="ANALYZE_VIDEO")return reply({ok:true,evidence:{language:"Vietnamese"},model:"mock"});
+        if(message.type==="GENERATE_COMMENTS")return reply({ok:true,comments,model:"mock"});
+      }}
+    };
+  </script>
+  <script src="../content.js"></script>
+  <script>
+    window.fillDemo=()=>{
+      const set=(selector,value)=>{const el=document.querySelector(selector);el.value=value;el.dispatchEvent(new Event("input",{bubbles:true}));};
+      set("#yhca-title","Cách nấu phở bò tại nhà nước trong veo");
+      document.querySelector('[data-source="description"]').click();
+      set('[data-input="description"]',"Hướng dẫn nấu phở bò tại nhà với xương ống ninh 6 tiếng, gừng và hành nướng, quế hồi rang thơm.");
+    };
+    if(query.has("auto")){document.querySelector(".yhca-fab").click();fillDemo();document.querySelector("#yhca-root form").requestSubmit();}
+  </script>
+</body>
+</html>

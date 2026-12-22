@@ -1,0 +1,7 @@
+# Chứa API key thật, chỉ chia sẻ trong team
+config.js
+
+*.zip
+*.rar
+.DS_Store
+Thumbs.db
