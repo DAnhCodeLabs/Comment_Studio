@@ -32,6 +32,11 @@ const SAMPLES = {
     title: "3 Hours of Rain on a Tin Roof - Soft Piano for Sleep",
     description: "Soft piano recorded over real rain falling on a tin roof. No talking, no ads in the middle. The screen fades to black after 10 minutes so your room stays dark."
   },
+  review: {
+    title: "Đừng mua điện thoại này trước khi xem video",
+    description: "Đánh giá sau 21 ngày dùng làm máy chính. Máy tự mua, không quảng cáo. 00:00 Điểm dở 03:20 Pin 06:45 Chơi game 09:10 Nên mua không",
+    transcript: "Máy này giá tám triệu chín, mình xài làm máy chính đúng hai mươi mốt ngày rồi mới quay. Loa ngoài một bên, xem phim cầm ngang là bịt mất tiếng. Nó cài sẵn mười bốn cái app rác, có hai cái không xóa được. Giờ cái được. Pin sáu nghìn, mình dùng hai ngày thật. Chơi game nửa tiếng đầu ngon, sau đó nóng ở gần camera, tụt khung hình thấy rõ. Nếu mua cho ba mẹ hoặc chạy xe công nghệ thì mua, còn chụp hình đi chơi nhiều thì thêm một triệu rưỡi lấy con kia. Xem xong mình bán lại, lỗ một triệu hai."
+  },
   memorial: {
     title: "Tạm biệt thầy Hòa, người lái đò cả đời",
     transcript: "Hôm nay cả làng tiễn thầy Hòa, người đã dạy học ở trường làng suốt bốn mươi năm. Học trò cũ từ nhiều tỉnh về đứng kín sân trường. Một chị kể ngày xưa thầy đạp xe mang sách tới tận nhà cho những bạn phải nghỉ học đi làm đồng. Trống trường được đánh ba hồi lần cuối để chào thầy."

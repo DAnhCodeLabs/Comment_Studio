@@ -7,7 +7,7 @@ const path = require("node:path");
 const SOURCE = fs.readFileSync(path.resolve(__dirname, "../background.js"), "utf8");
 const EXPORTS = [
   "validateInput", "buildEvidenceRequest", "buildCommentRequest", 
-  "validateEvidence", "parseComments", "getApiKeyPool", "requestWithModelRotation",
+  "validateEvidence", "readCandidates", "selectComments", "applyReview", "getApiKeyPool", "requestWithModelRotation",
   "buildRequestCandidates", "toUserMessage", "createRetryDirective", "createEmptyOutputError", "getSettings",
   "saveSettings", "hasTypingGlitch", "isMachineLike", "hasUnsupportedEscalation", "mergeStream"
 ];
@@ -63,6 +63,11 @@ const evidence = (overrides = {}) => ({
   ...overrides
 });
 const OPTIONS = { evidence: evidence(), language: "en" };
+const pick = (api, items, reviews) => {
+  const candidates = api.readCandidates(JSON.stringify(items), OPTIONS);
+  return api.selectComments(reviews ? api.applyReview(candidates, reviews) : candidates);
+};
+const isReview = (body) => promptOf(body).includes("<COMMENTS>");
 const LINES = ["leaving the lid off, noted", "six hours though?", "my kitchen could never", "ginger part looked fun", "ok now i want soup",
   "does chicken work too", "bookmarking this one", "that foam step is a workout"];
 const item = (comment, overrides = {}) => ({
@@ -105,7 +110,7 @@ test("evidence từ mô tả ngắn vẫn hợp lệ", () => {
 test("prompt bình luận để video quyết định giọng văn", () => {
   const api = load();
   const prompt = promptOf(api.buildCommentRequest({ title: "T", evidence: evidence() }, { outputLanguage: "auto", tone: "" }));
-  assert.match(prompt, /There is no house style/);
+  assert.match(prompt, /WHAT GIVES AWAY AN AI/);
   assert.doesNotMatch(prompt, /also prefers this tone/);
   const request = api.buildCommentRequest(
     { title: "T", evidence: evidence({ sourceType: "description" }), accepted: [item("giữ câu này")] },
@@ -139,9 +144,9 @@ test("bộ lọc giữ câu đời thường, chỉ loại lỗi rõ ràng", () 
 
 test("dư câu thì chọn 5 câu khác nhau, bỏ câu hỏng", () => {
   const api = load();
-  const comments = api.parseComments(JSON.stringify([
+  const comments = pick(api, [
     item("great video, thanks for sharing"), item(LINES[0]), item(LINES[0]), ...LINES.slice(1, 6).map((line) => item(line))
-  ]), OPTIONS);
+  ]);
   assert.equal(comments.length, 5);
   assert.equal(new Set(comments.map((entry) => entry.comment)).size, 5);
   assert.ok(!comments.some((entry) => /great video/.test(entry.comment)));
@@ -149,9 +154,9 @@ test("dư câu thì chọn 5 câu khác nhau, bỏ câu hỏng", () => {
 
 test("chọn câu ưu tiên cách mở đầu khác nhau", () => {
   const api = load();
-  const comments = api.parseComments(JSON.stringify([
+  const comments = pick(api, [
     item("the pot is huge"), item("the lid thing"), item("the foam thing"), ...LINES.slice(1, 5).map((line) => item(line))
-  ]), OPTIONS);
+  ]);
   assert.equal(comments.filter((entry) => entry.comment.startsWith("the ")).length, 1);
 });
 
@@ -161,7 +166,9 @@ test("thiếu câu thì giữ câu đạt và ghép ở vòng sau", async () => 
   const api = load({
     keys: ["k1"],
     fetch: async (_url, options) => {
-      bodies.push(JSON.parse(options.body));
+      const body = JSON.parse(options.body);
+      if (isReview(body)) return okResponse([]);
+      bodies.push(body);
       calls += 1;
       return okResponse((calls === 1 ? LINES.slice(0, 3) : LINES.slice(3, 6)).map((line) => item(line)));
     }
@@ -176,6 +183,26 @@ test("thiếu câu thì giữ câu đạt và ghép ở vòng sau", async () => 
   assert.equal(second.comments.length, 5);
   assert.deepEqual(plain(second.comments.slice(0, 3)), plain(first.partial));
   assert.match(promptOf(bodies[1]), /<ALREADY_CHOSEN>/);
+});
+
+test("đọc soát bỏ câu sai và câu bịa trải nghiệm, ưu tiên câu giống người", () => {
+  const api = load();
+  const items = LINES.map((line) => item(line));
+  const reviews = LINES.map((_line, index) => ({ index, accurate: index !== 0, inventedLife: index === 1, human: index === 2 ? 1 : 5 }));
+  const comments = pick(api, items, reviews).map((entry) => entry.comment);
+  assert.equal(comments.length, 5);
+  for (const index of [0, 1, 2]) assert.ok(!comments.includes(LINES[index]), LINES[index]);
+  assert.ok(!("humanScore" in pick(api, items, reviews)[0]));
+});
+
+test("bước đọc soát lỗi thì vẫn trả kết quả", async () => {
+  const api = load({
+    keys: ["k1"],
+    fetch: async (_url, options) => (isReview(JSON.parse(options.body)) ? errorResponse(400, { message: "bad" }) : okResponse(LINES.map((line) => item(line))))
+  });
+  const response = await api.send("GENERATE_COMMENTS", { title: "Tiêu đề", evidence: evidence() });
+  assert.equal(response.ok, true);
+  assert.equal(response.comments.length, 5);
 });
 
 test("hai bước: transcript chỉ gửi một lần", async () => {

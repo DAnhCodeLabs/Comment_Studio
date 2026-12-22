@@ -31,12 +31,14 @@ Extension Chrome Manifest V3 tạo 5 bình luận tự nhiên cho một video Yo
 ## Giọng văn
 
 - Không có một kiểu viết cố định. Gemini xác định loại video và không khí bình luận (nhạc, nấu ăn, game, tin tức, tưởng niệm...) rồi viết theo đó.
+- Với mỗi câu, Gemini hình dung một người xem cụ thể và ý họ chợt nghĩ, rồi mới viết thứ họ sẽ gõ.
+- Bước đọc soát loại câu sai với video hoặc tự bịa trải nghiệm cá nhân, và chấm độ giống người thật để chọn.
 - Popup có ô **Gợi ý giọng văn**. Để trống thì giọng tự thay đổi theo từng video.
 - Khi chỉ có mô tả, prompt yêu cầu không nhận là đã xem một cảnh cụ thể.
 
 ## Cách hoạt động
 
-`Tiêu đề + transcript/mô tả` → phân tích thành Evidence Pack → xin 8 bình luận, chọn 5 câu khác nhau → hiển thị.
+`Tiêu đề + transcript/mô tả` → phân tích thành Evidence Pack (kèm lời nói nguyên văn và ẩn ý) → viết 10 bình luận → đọc soát → chọn 5 câu → hiển thị.
 
 **Chạy đến khi có kết quả.** Hết quota, quá tải, mất mạng hay thiếu câu đều được thử lại, không giới hạn số lần:
 
@@ -65,4 +67,4 @@ node --test tests/background.test.js
 node scripts/live-generation-test.js drama cooking --show
 ```
 
-Lệnh thứ hai gọi Gemini thật và tốn quota. Các mẫu có sẵn: `drama`, `cooking`, `music`, `memorial`, `gaming`.
+Lệnh thứ hai gọi Gemini thật và tốn quota. Các mẫu có sẵn: `drama`, `cooking`, `music`, `review`, `memorial`, `gaming`.
